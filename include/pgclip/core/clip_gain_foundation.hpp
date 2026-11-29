@@ -11,6 +11,7 @@ namespace pgclip {
 struct PhraseProfileConfig {
     std::uint32_t minimumActiveWindows{0};
     double minimumConfidence{0.0};
+    double maximumInternalLevelSpreadDb{9.0};
 };
 
 struct PhraseProfile {
@@ -19,6 +20,7 @@ struct PhraseProfile {
     double peakDb{0.0};
     double meanAbsoluteDb{0.0};
     double crestFactor{0.0};
+    double internalLevelSpreadDb{0.0};
     std::uint32_t activeWindowCount{0};
     double confidence{0.0};
     bool eligibleForReference{false};
