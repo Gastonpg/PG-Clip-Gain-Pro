@@ -235,6 +235,48 @@ int main() {
                       GainRecommendationAction::Abstain,
               "abstain from automatic phrase leveling when internal dynamics exceed the safe spread");
 
+        // The arbiter must reject an edit aimed at a phrase that the
+        // profile stage explicitly excluded from the adaptive reference.
+        PhraseProfile untrustedPhrase = phrase;
+        untrustedPhrase.range = {200U, 400U};
+        untrustedPhrase.eligibleForReference = false;
+        PhraseGainRecommendation untrustedRecommendation = recommendation;
+        untrustedRecommendation.range = untrustedPhrase.range;
+        untrustedRecommendation.correctionDb = 2.0;
+        untrustedRecommendation.action = GainRecommendationAction::Adjust;
+        GainCurve untrustedCurve;
+        untrustedCurve.points = {
+            {0U, 0.0}, {100U, 0.0}, {200U, 0.0},
+            {300U, 2.0}, {400U, 0.0}
+        };
+        const auto untrustedDecision = runFiveJudges(
+            {phrase, untrustedPhrase}, reference,
+            {untrustedRecommendation}, noPeaks, untrustedCurve, 400U);
+        check(untrustedDecision.evaluated && !untrustedDecision.approved &&
+                  untrustedDecision.adaptiveLeveling.veto,
+              "veto Clip Gain adjustments targeting a phrase excluded from the reference");
+
+        // Review-only peak events are informational and may never carry an
+        // attenuation recommendation into the final decision.
+        PeakEvent contradictoryReview;
+        contradictoryReview.range = {40U, 80U};
+        contradictoryReview.confidence = 0.9;
+        contradictoryReview.peakDb = -3.0;
+        contradictoryReview.localMedianPeakDb = -9.0;
+        contradictoryReview.excessDb = 6.0;
+        contradictoryReview.crestFactor = 3.0;
+        contradictoryReview.action = PeakEventAction::Review;
+        contradictoryReview.suggestedAttenuationDb = -1.0;
+        ClipPeakResult malformedReview;
+        malformedReview.status = ClipPeakStatus::Ready;
+        malformedReview.events.push_back(contradictoryReview);
+        const auto reviewDecision = runFiveJudges(
+            {phrase}, reference, {recommendation}, malformedReview,
+            coherent, 200U);
+        check(reviewDecision.evaluated && !reviewDecision.approved &&
+                  reviewDecision.transientProtection.veto,
+              "veto contradictory Clip Peak review events carrying attenuation");
+
         recommendation.correctionDb = -2.0;
         const auto wrongDirection = runFiveJudges(
             {phrase}, reference, {recommendation}, noPeaks,
