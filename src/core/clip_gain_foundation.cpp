@@ -12,7 +12,9 @@ ValidationIssue validate(const PhraseProfileConfig& config) {
     if (config.minimumActiveWindows == 0U ||
         !std::isfinite(config.minimumConfidence) ||
         config.minimumConfidence < 0.0 ||
-        config.minimumConfidence > 1.0) {
+        config.minimumConfidence > 1.0 ||
+        !std::isfinite(config.maximumInternalLevelSpreadDb) ||
+        config.maximumInternalLevelSpreadDb <= 0.0) {
         return {ValidationCode::InvalidWindow,
                 "Phrase profile minimum windows or confidence is invalid."};
     }
@@ -191,12 +193,18 @@ PhraseProfileResult analyzePhraseProfiles(
         profile.peakDb = median(peakValues);
         profile.meanAbsoluteDb = median(meanAbsoluteValues);
         profile.crestFactor = median(crestValues);
+        auto sortedLevels = levelValues;
+        std::sort(sortedLevels.begin(), sortedLevels.end());
+        profile.internalLevelSpreadDb = std::max(
+            0.0, quantileOfSorted(sortedLevels, 0.90) -
+                     quantileOfSorted(sortedLevels, 0.10));
         profile.activeWindowCount =
             static_cast<std::uint32_t>(levelValues.size());
         profile.confidence = region.confidence;
         profile.eligibleForReference =
             profile.activeWindowCount >= config.minimumActiveWindows &&
-            profile.confidence >= config.minimumConfidence;
+            profile.confidence >= config.minimumConfidence &&
+            profile.internalLevelSpreadDb <= config.maximumInternalLevelSpreadDb;
 
         result.profiles.push_back(profile);
     }
