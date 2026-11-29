@@ -104,7 +104,9 @@ FiveJudgeResult runFiveJudges(
             phrase.confidence < 0.0 || phrase.confidence > 1.0 ||
             !std::isfinite(phrase.rmsLevelDb) ||
             !std::isfinite(phrase.peakDb) ||
-            !std::isfinite(phrase.crestFactor)) {
+            !std::isfinite(phrase.crestFactor) ||
+            !std::isfinite(phrase.internalLevelSpreadDb) ||
+            phrase.internalLevelSpreadDb < 0.0) {
             result.musicalInterpretation.veto = true;
             continue;
         }
@@ -117,7 +119,10 @@ FiveJudgeResult runFiveJudges(
             : 24.0;
         const double crestConsistency = crestErrorDb <= 1.5 ? 1.0 :
             clampScore(1.0 - (crestErrorDb - 1.5) / 12.0);
-        phraseQuality += clampScore(phrase.confidence) * crestConsistency;
+        const double expressiveVariationPenalty = clampScore(
+            1.0 - std::max(0.0, phrase.internalLevelSpreadDb - 3.0) / 18.0);
+        phraseQuality += clampScore(phrase.confidence) * crestConsistency *
+                         expressiveVariationPenalty;
         ++eligibleCount;
     }
     result.musicalInterpretation.score = eligibleCount == 0U ? 0.0 :
