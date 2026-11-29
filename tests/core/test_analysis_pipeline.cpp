@@ -216,6 +216,25 @@ int main() {
         check(approved.approvedCurve.points.size() == coherent.points.size(),
               "publish the complete judge-approved static curve");
 
+        PhraseProfile expressivePhrase = phrase;
+        expressivePhrase.internalLevelSpreadDb = 12.0;
+        const auto expressiveDecision = runFiveJudges(
+            {expressivePhrase}, reference, {recommendation}, noPeaks,
+            coherent, 200U);
+        check(expressiveDecision.musicalInterpretation.score <
+                  approved.musicalInterpretation.score,
+              "reduce musical-judge confidence for highly variable phrase dynamics");
+
+        expressivePhrase.eligibleForReference = false;
+        const auto expressiveRecommendation = recommendClipGain(
+            {expressivePhrase}, reference,
+            ClipGainRecommendationConfig{0.5, 6.0, 6.0, 0.5});
+        check(expressiveRecommendation.status == ClipGainRecommendationStatus::Ready &&
+                  expressiveRecommendation.recommendations.size() == 1U &&
+                  expressiveRecommendation.recommendations.front().action ==
+                      GainRecommendationAction::Abstain,
+              "abstain from automatic phrase leveling when internal dynamics exceed the safe spread");
+
         recommendation.correctionDb = -2.0;
         const auto wrongDirection = runFiveJudges(
             {phrase}, reference, {recommendation}, noPeaks,
