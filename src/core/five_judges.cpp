@@ -144,7 +144,21 @@ FiveJudgeResult runFiveJudges(
 
     std::size_t checkedRecommendations = 0U;
     for (const auto& recommendation : gainRecommendations) {
-        if (recommendation.action == GainRecommendationAction::Abstain) continue;
+        const bool knownAction =
+            recommendation.action == GainRecommendationAction::Adjust ||
+            recommendation.action == GainRecommendationAction::Keep ||
+            recommendation.action == GainRecommendationAction::Abstain;
+        if (!knownAction) {
+            result.adaptiveLeveling.veto = true;
+            continue;
+        }
+        if (recommendation.action == GainRecommendationAction::Abstain) {
+            if (!std::isfinite(recommendation.correctionDb) ||
+                std::abs(recommendation.correctionDb) > 0.001) {
+                result.adaptiveLeveling.veto = true;
+            }
+            continue;
+        }
         ++checkedRecommendations;
         if (!validRange(recommendation.range, totalFrames) ||
             !std::isfinite(recommendation.correctionDb) ||
@@ -162,7 +176,12 @@ FiveJudgeResult runFiveJudges(
                 return item.range.start == recommendation.range.start &&
                        item.range.end == recommendation.range.end;
             });
-        if (phrase == phrases.end() || !std::isfinite(phrase->rmsLevelDb)) {
+        if (phrase == phrases.end() || !phrase->eligibleForReference ||
+            !std::isfinite(phrase->rmsLevelDb) ||
+            !std::isfinite(phrase->confidence) ||
+            !std::isfinite(phrase->internalLevelSpreadDb) ||
+            phrase->internalLevelSpreadDb < 0.0 ||
+            recommendation.confidence > phrase->confidence + 1.0e-9) {
             result.adaptiveLeveling.veto = true;
             continue;
         }
@@ -187,7 +206,10 @@ FiveJudgeResult runFiveJudges(
     if (peakEvents.status == ClipPeakStatus::Ready) {
         for (const auto& event : peakEvents.events) {
             ++peakCount;
-            if (!validRange(event.range, totalFrames) ||
+            const bool knownPeakAction =
+                event.action == PeakEventAction::Review ||
+                event.action == PeakEventAction::Attenuate;
+            if (!knownPeakAction || !validRange(event.range, totalFrames) ||
                 !std::isfinite(event.confidence) ||
                 event.confidence < 0.0 || event.confidence > 1.0 ||
                 !std::isfinite(event.peakDb) ||
@@ -204,8 +226,10 @@ FiveJudgeResult runFiveJudges(
                  event.suggestedAttenuationDb < -0.001)) {
                 result.transientProtection.veto = true;
             }
-            if (event.action == PeakEventAction::Review &&
-                std::abs(event.suggestedAttenuationDb) > 0.001) {
+            if ((event.action == PeakEventAction::Review &&
+                 std::abs(event.suggestedAttenuationDb) > 0.001) ||
+                (event.action == PeakEventAction::Attenuate &&
+                 event.suggestedAttenuationDb >= -0.001)) {
                 result.transientProtection.veto = true;
             }
             peakQuality += clampScore(event.confidence);
