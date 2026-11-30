@@ -39,7 +39,7 @@ tresult PLUGIN_API PGClipGainController::initialize(FUnknown* context) {
         STR16("Captured Duration"), STR16("s"), 0, 0.0,
         ParameterInfo::kIsReadOnly, kCaptureDurationParameterId);
     parameters.addParameter(
-        STR16("Judge Approval"), STR16(""), 0, 0.0,
+        STR16("Judge Approval"), STR16(""), 0, 0.5,
         ParameterInfo::kIsReadOnly, kJudgeApprovalParameterId);
     for (uint32 bin = 0; bin < kCaptureWaveformBinCount; ++bin) {
         parameters.addParameter(
