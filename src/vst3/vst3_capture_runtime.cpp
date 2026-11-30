@@ -133,6 +133,7 @@ bool Vst3CaptureRuntime::requestArm(
 void Vst3CaptureRuntime::requestStop() noexcept {
     // A stop during ArmRequested is latched by CaptureSessionControl.
     // The worker completes preparation and drains; it is not a cancellation.
+    (void)session_.requestStop();
 }
 
 void Vst3CaptureRuntime::captureBlock(
