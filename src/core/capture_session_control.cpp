@@ -20,20 +20,43 @@ bool CaptureSessionControl::requestArm() noexcept {
 }
 
 bool CaptureSessionControl::completeArm(bool workerPrepared) noexcept {
-    auto expected = CaptureSessionState::ArmRequested;
-    return state_.compare_exchange_strong(
-        expected,
-        workerPrepared ? CaptureSessionState::Armed
-                       : CaptureSessionState::Draining,
-        std::memory_order_acq_rel,
-        std::memory_order_acquire);
+    auto current = state_.load(std::memory_order_acquire);
+    for (;;) {
+        if (current != CaptureSessionState::ArmRequested &&
+            current != CaptureSessionState::StopAfterArmRequested) {
+            return false;
+        }
+        const bool stopWasRequested =
+            current == CaptureSessionState::StopAfterArmRequested;
+        const auto next = !workerPrepared
+            ? CaptureSessionState::Draining
+            : (stopWasRequested ? CaptureSessionState::StopRequested
+                                : CaptureSessionState::Armed);
+        if (state_.compare_exchange_weak(
+                current, next, std::memory_order_acq_rel,
+                std::memory_order_acquire)) {
+            return true;
+        }
+    }
 }
 
 bool CaptureSessionControl::requestStop() noexcept {
-    auto expected = CaptureSessionState::Armed;
-    return state_.compare_exchange_strong(
-        expected, CaptureSessionState::StopRequested,
-        std::memory_order_acq_rel, std::memory_order_acquire);
+    auto current = state_.load(std::memory_order_acquire);
+    for (;;) {
+        CaptureSessionState next{};
+        if (current == CaptureSessionState::ArmRequested) {
+            next = CaptureSessionState::StopAfterArmRequested;
+        } else if (current == CaptureSessionState::Armed) {
+            next = CaptureSessionState::StopRequested;
+        } else {
+            return false;
+        }
+        if (state_.compare_exchange_weak(
+                current, next, std::memory_order_acq_rel,
+                std::memory_order_acquire)) {
+            return true;
+        }
+    }
 }
 
 bool CaptureSessionControl::requestCancel() noexcept {
