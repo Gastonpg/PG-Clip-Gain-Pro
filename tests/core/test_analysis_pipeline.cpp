@@ -314,6 +314,25 @@ int main() {
                   wrongDirection.adaptiveLeveling.veto,
               "veto a phrase correction that moves away from the adaptive reference");
 
+        // A correctly directed correction must also stop at the reference;
+        // otherwise a forged recommendation could overshoot and create a
+        // louder/softer phrase than the adaptive target.
+        recommendation.correctionDb = 2.1;
+        const auto overshoot = runFiveJudges(
+            {phrase}, reference, {recommendation}, noPeaks,
+            coherent, 200U);
+        check(overshoot.evaluated && !overshoot.approved &&
+                  overshoot.adaptiveLeveling.veto,
+              "veto Clip Gain corrections that overshoot the adaptive reference");
+
+        recommendation.correctionDb = 0.0;
+        const auto zeroAdjust = runFiveJudges(
+            {phrase}, reference, {recommendation}, noPeaks,
+            coherent, 200U);
+        check(zeroAdjust.evaluated && !zeroAdjust.approved &&
+                  zeroAdjust.adaptiveLeveling.veto,
+              "veto zero-gain recommendations incorrectly labeled as adjustments");
+
         PhraseProfile malformedProtectedPhrase = phrase;
         malformedProtectedPhrase.protectedRanges.push_back({190U, 210U});
         const auto malformedProtectedDecision = runFiveJudges(
