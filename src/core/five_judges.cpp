@@ -217,7 +217,13 @@ FiveJudgeResult runFiveJudges(
                 !std::isfinite(event.excessDb) ||
                 !std::isfinite(event.crestFactor) ||
                 !std::isfinite(event.suggestedAttenuationDb) ||
-                event.suggestedAttenuationDb > 0.0) {
+                event.suggestedAttenuationDb > 0.0 ||
+                event.crestFactor <= 1.0 ||
+                event.excessDb <= 0.0 ||
+                std::abs((event.peakDb - event.localMedianPeakDb) -
+                         event.excessDb) > 0.25 ||
+                std::abs(event.suggestedAttenuationDb) >
+                    event.excessDb + 0.001) {
                 result.transientProtection.veto = true;
                 continue;
             }
