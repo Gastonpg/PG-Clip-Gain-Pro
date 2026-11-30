@@ -48,6 +48,25 @@ int main() {
     check(session.state() == CaptureSessionState::Rejected,
           "failed preparation becomes terminal after cleanup");
 
+    // STOP during worker preparation must be remembered, not treated as cancel.
+    check(session.requestArm(), "arm another session for pending-stop test");
+    check(session.requestStop(),
+          "stop during worker preparation is accepted as pending stop");
+    check(session.state() == CaptureSessionState::StopAfterArmRequested,
+          "pending stop remains explicit until preparation completes");
+    check(!session.shouldCapture(),
+          "pending stop never opens the audio producer");
+    check(session.completeArm(true),
+          "worker preparation completes after pending stop");
+    check(session.state() == CaptureSessionState::StopRequested,
+          "prepared session proceeds directly to drain after pending stop");
+    check(session.acknowledgeProducerQuiesced(),
+          "pending-stop session acknowledges producer quiescence");
+    check(session.completeDrain(false),
+          "empty pending-stop capture is cleaned and rejected");
+    check(session.state() == CaptureSessionState::Rejected,
+          "empty pending-stop capture is rejected rather than cancelled");
+
     check(session.requestArm(), "rejected preparation can be retried");
     check(session.completeArm(true), "prepare second session");
     check(session.requestCancel(), "request cancellation while armed");
