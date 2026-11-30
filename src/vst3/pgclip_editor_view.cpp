@@ -8,7 +8,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "public.sdk/source/vst/vsteditcontroller.h"
 
 namespace {
 constexpr wchar_t kWindowClass[] = L"PGClipGainProEditorWindow";
@@ -17,7 +17,7 @@ constexpr UINT_PTR kMeterTimerId = 1;
 constexpr UINT kMeterRefreshMs = 33;
 
 struct EditorState {
-    Steinberg::Vst::IEditController* controller{nullptr};
+    Steinberg::Vst::EditControllerEx1* controller{nullptr};
     std::array<float, 96> history{};
     std::size_t writeIndex{0};
     bool captureEnabled{false};
@@ -43,8 +43,9 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
     if (message == WM_NCCREATE) {
         const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lParam);
         auto* initial = new EditorState{};
-        initial->controller = reinterpret_cast<Steinberg::Vst::IEditController*>(
-            create->lpCreateParams);
+        initial->controller = static_cast<Steinberg::Vst::EditControllerEx1*>(
+            reinterpret_cast<Steinberg::Vst::IEditController*>(
+                create->lpCreateParams));
         if (initial->controller != nullptr) {
             initial->captureEnabled =
                 initial->controller->getParamNormalized(
