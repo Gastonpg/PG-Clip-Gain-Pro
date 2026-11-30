@@ -13,6 +13,11 @@ static const FUID PGClipGainControllerUID(
 
 static constexpr uint32 kCaptureEnableParameterId = 1000U;
 static constexpr uint32 kInputLevelParameterId = 1001U;
+static constexpr uint32 kCaptureStateParameterId = 1002U;
+static constexpr uint32 kCaptureDurationParameterId = 1003U;
+static constexpr uint32 kJudgeApprovalParameterId = 1004U;
+static constexpr uint32 kCaptureWaveformFirstParameterId = 1010U;
+static constexpr uint32 kCaptureWaveformBinCount = 32U;
 
 } // namespace Vst
 } // namespace Steinberg
