@@ -333,6 +333,18 @@ int main() {
                   zeroAdjust.adaptiveLeveling.veto,
               "veto zero-gain recommendations incorrectly labeled as adjustments");
 
+        // A phrase must not receive two actionable recommendations. Even
+        // identical duplicates are rejected so ordering cannot decide which
+        // edit silently wins downstream.
+        recommendation.correctionDb = 2.0;
+        const auto duplicateRecommendation = runFiveJudges(
+            {phrase}, reference, {recommendation, recommendation}, noPeaks,
+            coherent, 200U);
+        check(duplicateRecommendation.evaluated &&
+                  !duplicateRecommendation.approved &&
+                  duplicateRecommendation.adaptiveLeveling.veto,
+              "veto duplicate Clip Gain recommendations for the same phrase");
+
         PhraseProfile malformedProtectedPhrase = phrase;
         malformedProtectedPhrase.protectedRanges.push_back({190U, 210U});
         const auto malformedProtectedDecision = runFiveJudges(
