@@ -68,6 +68,24 @@ bool validRange(const FrameRange& range, FrameIndex totalFrames) {
     return range.start < range.end && range.end <= totalFrames;
 }
 
+bool hasOverlappingPhraseRanges(const std::vector<PhraseProfile>& phrases,
+                                FrameIndex totalFrames) {
+    std::vector<FrameRange> ranges;
+    ranges.reserve(phrases.size());
+    for (const auto& phrase : phrases) {
+        if (validRange(phrase.range, totalFrames)) ranges.push_back(phrase.range);
+    }
+    std::sort(ranges.begin(), ranges.end(),
+              [](const FrameRange& left, const FrameRange& right) {
+                  if (left.start != right.start) return left.start < right.start;
+                  return left.end < right.end;
+              });
+    for (std::size_t i = 1U; i < ranges.size(); ++i) {
+        if (ranges[i].start < ranges[i - 1U].end) return true;
+    }
+    return false;
+}
+
 bool validProtectedRanges(const std::vector<FrameRange>& ranges,
                           const FrameRange& owner, FrameIndex totalFrames) {
     FrameIndex previousEnd = owner.start;
@@ -111,6 +129,12 @@ FiveJudgeResult runFiveJudges(
     FrameIndex totalFrames,
     const FiveJudgeConfig& config) {
     FiveJudgeResult result;
+
+    // Phrase ownership must be unambiguous before any specialist can approve
+    // edits. Overlapping profiles could make a recommendation map to the
+    // wrong phrase or apply competing decisions to the same audio frames.
+    if (hasOverlappingPhraseRanges(phrases, totalFrames))
+        result.musicalInterpretation.veto = true;
 
     if (!std::isfinite(config.minimumApprovalScore) ||
         config.minimumApprovalScore < 0.0 ||
