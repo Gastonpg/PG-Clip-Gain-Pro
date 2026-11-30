@@ -314,8 +314,19 @@ int main() {
                   wrongDirection.adaptiveLeveling.veto,
               "veto a phrase correction that moves away from the adaptive reference");
 
+        PhraseProfile malformedProtectedPhrase = phrase;
+        malformedProtectedPhrase.protectedRanges.push_back({190U, 210U});
+        const auto malformedProtectedDecision = runFiveJudges(
+            {malformedProtectedPhrase}, reference, {recommendation}, noPeaks,
+            coherent, 200U);
+        check(malformedProtectedDecision.evaluated &&
+                  !malformedProtectedDecision.approved &&
+                  malformedProtectedDecision.musicalInterpretation.veto,
+              "veto malformed protected ranges outside their owning phrase");
+
         phrase.protectedRanges.push_back({80U, 120U});
         recommendation.correctionDb = 2.0;
+        recommendation.protectedRanges = phrase.protectedRanges;
         GainCurve crossingPause;
         crossingPause.points = {{0U, 2.0}, {200U, 0.0}};
         const auto protectedPause = runFiveJudges(
@@ -324,6 +335,16 @@ int main() {
         check(protectedPause.evaluated && !protectedPause.approved &&
                   protectedPause.globalCoherence.veto,
               "veto interpolated gain that crosses a protected pause");
+
+        PhraseGainRecommendation mismatchedProtection = recommendation;
+        mismatchedProtection.protectedRanges = {{90U, 110U}};
+        const auto mismatchedProtectionDecision = runFiveJudges(
+            {phrase}, reference, {mismatchedProtection}, noPeaks,
+            coherent, 200U);
+        check(mismatchedProtectionDecision.evaluated &&
+                  !mismatchedProtectionDecision.approved &&
+                  mismatchedProtectionDecision.adaptiveLeveling.veto,
+              "veto recommendations that alter the phrase protected-range map");
     }
 
     if (failures != 0) {
