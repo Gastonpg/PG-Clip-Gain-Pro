@@ -402,6 +402,19 @@ int main() {
                   protectedPeakDecision.transientProtection.veto,
               "veto Clip Peak attenuation events overlapping a protected phrase pause");
 
+        PeakEvent overlappingPeak = pausePeak;
+        overlappingPeak.range = {100U, 130U};
+        ClipPeakResult overlappingPeakEvents;
+        overlappingPeakEvents.status = ClipPeakStatus::Ready;
+        overlappingPeakEvents.events = {pausePeak, overlappingPeak};
+        const auto overlappingPeakDecision = runFiveJudges(
+            {phrase}, reference, {recommendation}, overlappingPeakEvents,
+            unityCurve, 200U);
+        check(overlappingPeakDecision.evaluated &&
+                  !overlappingPeakDecision.approved &&
+                  overlappingPeakDecision.transientProtection.veto,
+              "veto overlapping Clip Peak event ranges that could compete for the same audio");
+
         PhraseGainRecommendation mismatchedProtection = recommendation;
         mismatchedProtection.protectedRanges = {{90U, 110U}};
         const auto mismatchedProtectionDecision = runFiveJudges(
