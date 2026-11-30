@@ -180,6 +180,7 @@ FiveJudgeResult runFiveJudges(
     }
 
     std::size_t checkedRecommendations = 0U;
+    std::vector<FrameRange> checkedRecommendationRanges;
     for (const auto& recommendation : gainRecommendations) {
         const bool knownAction =
             recommendation.action == GainRecommendationAction::Adjust ||
@@ -196,9 +197,27 @@ FiveJudgeResult runFiveJudges(
             }
             continue;
         }
+        if (!validRange(recommendation.range, totalFrames)) {
+            result.adaptiveLeveling.veto = true;
+            continue;
+        }
+        bool conflictingRange = false;
+        for (const auto& checkedRange : checkedRecommendationRanges) {
+            if (recommendation.range.start < checkedRange.end &&
+                checkedRange.start < recommendation.range.end) {
+                conflictingRange = true;
+                break;
+            }
+        }
+        if (conflictingRange) {
+            // Each phrase may receive at most one actionable decision. Duplicate
+            // or overlapping entries could otherwise hide conflicting gain edits.
+            result.adaptiveLeveling.veto = true;
+            continue;
+        }
+        checkedRecommendationRanges.push_back(recommendation.range);
         ++checkedRecommendations;
-        if (!validRange(recommendation.range, totalFrames) ||
-            !std::isfinite(recommendation.correctionDb) ||
+        if (!std::isfinite(recommendation.correctionDb) ||
             !std::isfinite(recommendation.confidence) ||
             recommendation.confidence < 0.0 ||
             recommendation.confidence > 1.0 ||
