@@ -256,9 +256,10 @@ tresult PLUGIN_API PGClipGainProcessor::process(ProcessData& data) {
     }
 
     if (captureRuntime_.state() == pgclip::CaptureSessionState::Armed) {
-        if (data.processContext == nullptr) {
-            captureRuntime_.requestStop();
-        } else {
+        // Some hosts call process() before playback or omit ProcessContext on
+        // idle blocks. Keep the arm request pending until a valid context is
+        // available; captureBlock itself waits for kPlaying.
+        if (data.processContext != nullptr) {
             const auto flags = data.processContext->state;
             const auto format = data.symbolicSampleSize == kSample32
                 ? pgclip::AudioSampleFormat::Float32
