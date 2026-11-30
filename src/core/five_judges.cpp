@@ -68,6 +68,27 @@ bool validRange(const FrameRange& range, FrameIndex totalFrames) {
     return range.start < range.end && range.end <= totalFrames;
 }
 
+bool validProtectedRanges(const std::vector<FrameRange>& ranges,
+                          const FrameRange& owner, FrameIndex totalFrames) {
+    FrameIndex previousEnd = owner.start;
+    for (const auto& range : ranges) {
+        if (!validRange(range, totalFrames) || range.start < owner.start ||
+            range.end > owner.end || range.start < previousEnd) return false;
+        previousEnd = range.end;
+    }
+    return true;
+}
+
+bool sameProtectedRanges(const std::vector<FrameRange>& left,
+                         const std::vector<FrameRange>& right) {
+    if (left.size() != right.size()) return false;
+    for (std::size_t i = 0U; i < left.size(); ++i) {
+        if (left[i].start != right[i].start || left[i].end != right[i].end)
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 FiveJudgeResult runFiveJudges(
@@ -98,6 +119,11 @@ FiveJudgeResult runFiveJudges(
     double phraseQuality = 0.0;
     std::size_t eligibleCount = 0U;
     for (const auto& phrase : phrases) {
+        if (!validRange(phrase.range, totalFrames) ||
+            !validProtectedRanges(phrase.protectedRanges, phrase.range, totalFrames)) {
+            result.musicalInterpretation.veto = true;
+            continue;
+        }
         if (!phrase.eligibleForReference) continue;
         if (!validRange(phrase.range, totalFrames) ||
             !std::isfinite(phrase.confidence) ||
@@ -177,6 +203,10 @@ FiveJudgeResult runFiveJudges(
                        item.range.end == recommendation.range.end;
             });
         if (phrase == phrases.end() || !phrase->eligibleForReference ||
+            !validProtectedRanges(recommendation.protectedRanges,
+                                  recommendation.range, totalFrames) ||
+            !sameProtectedRanges(recommendation.protectedRanges,
+                                 phrase->protectedRanges) ||
             !std::isfinite(phrase->rmsLevelDb) ||
             !std::isfinite(phrase->confidence) ||
             !std::isfinite(phrase->internalLevelSpreadDb) ||
