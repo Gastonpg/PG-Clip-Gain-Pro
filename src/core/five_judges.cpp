@@ -89,6 +89,17 @@ bool sameProtectedRanges(const std::vector<FrameRange>& left,
     return true;
 }
 
+bool overlapsProtectedPhraseRange(
+    const FrameRange& eventRange, const std::vector<PhraseProfile>& phrases) {
+    for (const auto& phrase : phrases) {
+        for (const auto& protectedRange : phrase.protectedRanges) {
+            if (eventRange.start < protectedRange.end &&
+                protectedRange.start < eventRange.end) return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 FiveJudgeResult runFiveJudges(
@@ -260,6 +271,10 @@ FiveJudgeResult runFiveJudges(
             if (event.protectedPhraseEdge &&
                 (event.action == PeakEventAction::Attenuate ||
                  event.suggestedAttenuationDb < -0.001)) {
+                result.transientProtection.veto = true;
+            }
+            if (event.action == PeakEventAction::Attenuate &&
+                overlapsProtectedPhraseRange(event.range, phrases)) {
                 result.transientProtection.veto = true;
             }
             if ((event.action == PeakEventAction::Review &&
