@@ -3,6 +3,7 @@
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "vst3_capture_runtime.h"
 
+#include <array>
 #include <cstdint>
 
 namespace Steinberg {
@@ -29,6 +30,8 @@ private:
     pgclip::Vst3CaptureRuntime captureRuntime_;
     std::uint32_t sampleRate_{0};
     std::uint32_t channelCount_{2};
+    std::array<double, 35> lastFeedbackValues_{};
+    const pgclip::SharedAnalysisSnapshot* lastPublishedSnapshot_{nullptr};
 };
 
 } // namespace Vst
