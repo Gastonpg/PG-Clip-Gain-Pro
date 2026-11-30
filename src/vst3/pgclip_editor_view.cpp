@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <cwchar>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -19,7 +20,11 @@ constexpr UINT kMeterRefreshMs = 33;
 struct EditorState {
     Steinberg::Vst::EditControllerEx1* controller{nullptr};
     std::array<float, 96> history{};
+    std::array<float, 32> capturedWaveform{};
     std::size_t writeIndex{0};
+    double captureState{0.0};
+    double durationSeconds{0.0};
+    double judgeApproval{0.5};
     bool captureEnabled{false};
 };
 
@@ -80,6 +85,27 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
         state->history[state->writeIndex] =
             static_cast<float>(std::clamp(level, 0.0, 1.0));
         state->writeIndex = (state->writeIndex + 1) % state->history.size();
+        if (state->controller != nullptr) {
+            state->captureState = state->controller->getParamNormalized(
+                Steinberg::Vst::kCaptureStateParameterId);
+            state->durationSeconds = 240.0 * state->controller->getParamNormalized(
+                Steinberg::Vst::kCaptureDurationParameterId);
+            state->judgeApproval = state->controller->getParamNormalized(
+                Steinberg::Vst::kJudgeApprovalParameterId);
+            for (std::size_t bin = 0; bin < state->capturedWaveform.size(); ++bin) {
+                state->capturedWaveform[bin] = static_cast<float>(
+                    std::clamp(state->controller->getParamNormalized(
+                        Steinberg::Vst::kCaptureWaveformFirstParameterId +
+                        static_cast<Steinberg::Vst::ParamID>(bin)), 0.0, 1.0));
+            }
+            const bool armed = state->captureState >= 0.25 &&
+                               state->captureState < 0.45;
+            state->captureEnabled = armed;
+            SetWindowTextW(GetDlgItem(window, kCaptureButtonId),
+                armed ? L"STOP & ANALYZE" :
+                (state->captureState >= 0.10 && state->captureState < 0.25
+                    ? L"PREPARING..." : L"START CAPTURE"));
+        }
         const RECT graphDirty{30, 210, 690, 300};
         InvalidateRect(window, &graphDirty, FALSE);
         return 0;
@@ -154,19 +180,24 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
         DeleteObject(gridPen);
 
         if (state != nullptr) {
-            HPEN wavePen = CreatePen(PS_SOLID, 2, RGB(73, 170, 255));
+            HPEN centerPen = CreatePen(PS_SOLID, 1, RGB(48, 58, 72));
+            oldPen = SelectObject(graphDc, centerPen);
+            const int centerY = graphHeight / 2;
+            MoveToEx(graphDc, 0, centerY, nullptr);
+            LineTo(graphDc, graphWidth, centerY);
+            SelectObject(graphDc, oldPen);
+            DeleteObject(centerPen);
+
+            HPEN wavePen = CreatePen(PS_SOLID, 3, RGB(73, 170, 255));
             oldPen = SelectObject(graphDc, wavePen);
-            const int count = static_cast<int>(state->history.size());
+            const int count = static_cast<int>(state->capturedWaveform.size());
             for (int i = 0; i < count; ++i) {
-                const int index = static_cast<int>(
-                    (state->writeIndex + static_cast<std::size_t>(i)) %
-                    state->history.size());
-                const float sample = state->history[static_cast<std::size_t>(index)];
-                const int x = i * (graphWidth - 1) / (count - 1);
-                const int y = graphHeight - 4 - static_cast<int>(
-                    sample * (graphHeight - 8));
-                if (i == 0) MoveToEx(graphDc, x, y, nullptr);
-                else LineTo(graphDc, x, y);
+                const int x = (i * 2 + 1) * graphWidth / (count * 2);
+                const int halfHeight = static_cast<int>(
+                    state->capturedWaveform[static_cast<std::size_t>(i)] *
+                    (graphHeight * 0.46));
+                MoveToEx(graphDc, x, centerY - halfHeight, nullptr);
+                LineTo(graphDc, x, centerY + halfHeight);
             }
             SelectObject(graphDc, oldPen);
             DeleteObject(wavePen);
@@ -178,12 +209,38 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
         DeleteObject(graphBitmap);
         DeleteDC(graphDc);
 
-        drawText(dc, 32, 188, L"INPUT MONITOR", 13, RGB(180, 187, 198), 14,
-                 FW_SEMIBOLD);
-        drawText(dc, 32, 316, L"CLIP GAIN  +  CLIP PEAK", 23,
-                 RGB(210, 216, 226));
-        drawText(dc, 32, 342, L"Offline analysis  |  Natural dynamics", 37,
-                 RGB(150, 158, 171));
+        drawText(dc, 32, 188, L"CAPTURED AUDIO WAVEFORM", 23,
+                 RGB(180, 187, 198), 14, FW_SEMIBOLD);
+        if (state != nullptr) {
+            const wchar_t* status = L"READY - PRESS START CAPTURE";
+            if (state->captureState >= 0.10 && state->captureState < 0.25)
+                status = L"PREPARING CAPTURE...";
+            else if (state->captureState >= 0.25 && state->captureState < 0.45)
+                status = L"ARMED - PLAY THE VOCAL";
+            else if (state->captureState >= 0.45 && state->captureState < 0.85)
+                status = L"STOPPING / ANALYZING...";
+            else if (state->captureState >= 0.85 && state->captureState < 0.95)
+                status = L"CAPTURE STORED";
+            else if (state->captureState >= 0.95)
+                status = L"CAPTURE REJECTED - CHECK TRANSPORT";
+            drawText(dc, 32, 316, status,
+                     static_cast<int>(std::wcslen(status)),
+                     state->captureState >= 0.95 ? RGB(255, 135, 135)
+                                                 : RGB(210, 216, 226));
+            wchar_t summary[96]{};
+            const wchar_t* judge = state->judgeApproval > 0.9
+                ? L"APPROVED" : (state->judgeApproval < 0.1
+                    ? L"REJECTED" : L"PENDING");
+            std::swprintf(summary, 96, L"Captured: %.1f s   |   Five judges: %ls",
+                          state->durationSeconds, judge);
+            drawText(dc, 32, 342, summary,
+                     static_cast<int>(std::wcslen(summary)), RGB(150, 158, 171));
+        } else {
+            drawText(dc, 32, 316, L"READY - PRESS START CAPTURE", 27,
+                     RGB(210, 216, 226));
+            drawText(dc, 32, 342, L"Offline analysis  |  Natural dynamics", 37,
+                     RGB(150, 158, 171));
+        }
         EndPaint(window, &paint);
         return 0;
     }
