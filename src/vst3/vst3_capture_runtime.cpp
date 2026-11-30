@@ -86,6 +86,7 @@ void Vst3CaptureRuntime::shutdown() noexcept {
     const auto current = session_.state();
     if (current == CaptureSessionState::Armed ||
         current == CaptureSessionState::ArmRequested ||
+        current == CaptureSessionState::StopAfterArmRequested ||
         current == CaptureSessionState::StopRequested) {
         session_.requestCancel();
     }
@@ -130,10 +131,8 @@ bool Vst3CaptureRuntime::requestArm(
 }
 
 void Vst3CaptureRuntime::requestStop() noexcept {
-    if (!session_.requestStop() &&
-        session_.state() == CaptureSessionState::ArmRequested) {
-        session_.requestCancel();
-    }
+    // A stop during ArmRequested is latched by CaptureSessionControl.
+    // The worker completes preparation and drains; it is not a cancellation.
 }
 
 void Vst3CaptureRuntime::captureBlock(
@@ -155,7 +154,16 @@ void Vst3CaptureRuntime::captureBlock(
         projectTimeSamples, frameCount, playing, cycleActive);
 
     if (continuity.status == TransportContinuityStatus::NotPlaying) {
-        session_.requestStop();
+        // START is commonly pressed while the DAW is stopped. Wait for the
+        // first playing block; only a later transport stop ends a live take.
+        if (firstBlockReady_.load(std::memory_order_acquire)) {
+            session_.requestStop();
+        }
+        return;
+    }
+    if (continuity.status == TransportContinuityStatus::CycleActive &&
+        !firstBlockReady_.load(std::memory_order_acquire)) {
+        // Keep an armed session waiting while the host is stopped in loop mode.
         return;
     }
     if (continuity.status != TransportContinuityStatus::FirstBlock &&
@@ -401,7 +409,8 @@ void Vst3CaptureRuntime::workerLoop() noexcept {
                  state == CaptureSessionState::Cancelled)) {
                 break;
             }
-            if (state == CaptureSessionState::ArmRequested) {
+            if (state == CaptureSessionState::ArmRequested ||
+                state == CaptureSessionState::StopAfterArmRequested) {
                 session_.requestCancel();
             } else if (state == CaptureSessionState::Armed) {
                 session_.requestCancel();
