@@ -299,6 +299,7 @@ FiveJudgeResult runFiveJudges(
     // cannot be auto-attenuated. Review events must remain at unity.
     double peakQuality = 0.0;
     std::size_t peakCount = 0U;
+    std::vector<FrameRange> checkedPeakEventRanges;
     if (peakEvents.status == ClipPeakStatus::Ready) {
         for (const auto& event : peakEvents.events) {
             ++peakCount;
@@ -323,6 +324,21 @@ FiveJudgeResult runFiveJudges(
                 result.transientProtection.veto = true;
                 continue;
             }
+            bool overlappingPeakEvent = false;
+            for (const auto& checkedRange : checkedPeakEventRanges) {
+                if (event.range.start < checkedRange.end &&
+                    checkedRange.start < event.range.end) {
+                    overlappingPeakEvent = true;
+                    break;
+                }
+            }
+            if (overlappingPeakEvent) {
+                // Overlapping detections could apply competing attenuations
+                // to the same transient; require one unambiguous event range.
+                result.transientProtection.veto = true;
+                continue;
+            }
+            checkedPeakEventRanges.push_back(event.range);
             if (event.protectedPhraseEdge &&
                 (event.action == PeakEventAction::Attenuate ||
                  event.suggestedAttenuationDb < -0.001)) {
