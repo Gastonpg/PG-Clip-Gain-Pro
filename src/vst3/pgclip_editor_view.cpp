@@ -100,11 +100,17 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
             }
             const bool armed = state->captureState >= 0.25 &&
                                state->captureState < 0.45;
+            const bool busy = state->captureState >= 0.45 &&
+                              state->captureState < 0.85;
             state->captureEnabled = armed;
-            SetWindowTextW(GetDlgItem(window, kCaptureButtonId),
+            HWND captureButton = GetDlgItem(window, kCaptureButtonId);
+            SetWindowTextW(captureButton,
                 armed ? L"STOP & ANALYZE" :
-                (state->captureState >= 0.10 && state->captureState < 0.25
-                    ? L"PREPARING..." : L"START CAPTURE"));
+                (busy ? L"ANALYZING..." :
+                 (state->captureState >= 0.10 && state->captureState < 0.25
+                    ? L"PREPARING..." : L"START CAPTURE")));
+            EnableWindow(captureButton, !busy &&
+                !(state->captureState >= 0.10 && state->captureState < 0.25));
         }
         const RECT graphDirty{30, 210, 690, 300};
         InvalidateRect(window, &graphDirty, FALSE);
