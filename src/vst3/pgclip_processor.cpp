@@ -332,7 +332,7 @@ tresult PLUGIN_API PGClipGainProcessor::process(ProcessData& data) {
     const auto pipeline = captureRuntime_.latestAnalysisResult();
     const double judgeValue = !pipeline ? 0.5 :
         (pipeline->status == pgclip::AnalysisPipelineStatus::Ready
-            ? (pipeline->judges.approved ? 1.0 : 0.0) : 0.5);
+            ? (pipeline->judges.approved ? 1.0 : 0.0) : 0.0);
     publishFeedback(kJudgeApprovalParameterId, 2U, judgeValue);
 
     if (snapshot && snapshot.get() != lastPublishedSnapshot_) {
