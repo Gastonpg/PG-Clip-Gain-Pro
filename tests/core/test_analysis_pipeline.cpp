@@ -415,6 +415,21 @@ int main() {
                   overlappingPeakDecision.transientProtection.veto,
               "veto overlapping Clip Peak event ranges that could compete for the same audio");
 
+        PeakEvent adjacentPeakA = pausePeak;
+        adjacentPeakA.range = {10U, 30U};
+        PeakEvent adjacentPeakB = pausePeak;
+        adjacentPeakB.range = {30U, 50U};
+        ClipPeakResult adjacentPeakEvents;
+        adjacentPeakEvents.status = ClipPeakStatus::Ready;
+        adjacentPeakEvents.events = {adjacentPeakA, adjacentPeakB};
+        const auto adjacentPeakDecision = runFiveJudges(
+            {phrase}, reference, {recommendation}, adjacentPeakEvents,
+            unityCurve, 200U);
+        check(adjacentPeakDecision.evaluated &&
+                  adjacentPeakDecision.approved &&
+                  !adjacentPeakDecision.transientProtection.veto,
+              "allow adjacent non-overlapping Clip Peak events without a false conflict");
+
         PhraseGainRecommendation mismatchedProtection = recommendation;
         mismatchedProtection.protectedRanges = {{90U, 110U}};
         const auto mismatchedProtectionDecision = runFiveJudges(
