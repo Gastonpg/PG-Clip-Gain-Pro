@@ -345,6 +345,19 @@ int main() {
                   duplicateRecommendation.adaptiveLeveling.veto,
               "veto duplicate Clip Gain recommendations for the same phrase");
 
+        // Phrase profiles must own disjoint timeline regions. An overlapping
+        // ineligible profile is still ambiguous and must block approval.
+        PhraseProfile overlappingPhrase = phrase;
+        overlappingPhrase.range = {100U, 300U};
+        overlappingPhrase.eligibleForReference = false;
+        const auto overlappingPhraseDecision = runFiveJudges(
+            {phrase, overlappingPhrase}, reference, {recommendation}, noPeaks,
+            coherent, 300U);
+        check(overlappingPhraseDecision.evaluated &&
+                  !overlappingPhraseDecision.approved &&
+                  overlappingPhraseDecision.musicalInterpretation.veto,
+              "veto overlapping phrase profiles before approving Clip Gain edits");
+
         PhraseProfile malformedProtectedPhrase = phrase;
         malformedProtectedPhrase.protectedRanges.push_back({190U, 210U});
         const auto malformedProtectedDecision = runFiveJudges(
