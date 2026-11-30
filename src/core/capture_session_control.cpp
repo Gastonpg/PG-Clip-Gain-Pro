@@ -63,6 +63,7 @@ bool CaptureSessionControl::requestCancel() noexcept {
     auto current = state_.load(std::memory_order_acquire);
     for (;;) {
         if (current != CaptureSessionState::ArmRequested &&
+            current != CaptureSessionState::StopAfterArmRequested &&
             current != CaptureSessionState::Armed &&
             current != CaptureSessionState::StopRequested) {
             return false;
