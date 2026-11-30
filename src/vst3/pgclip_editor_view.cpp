@@ -20,6 +20,7 @@ struct EditorState {
     Steinberg::Vst::IEditController* controller{nullptr};
     std::array<float, 96> history{};
     std::size_t writeIndex{0};
+    bool captureEnabled{false};
 };
 
 void drawText(HDC dc, int x, int y, const wchar_t* value, int length,
@@ -44,6 +45,11 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
         auto* initial = new EditorState{};
         initial->controller = reinterpret_cast<Steinberg::Vst::IEditController*>(
             create->lpCreateParams);
+        if (initial->controller != nullptr) {
+            initial->captureEnabled =
+                initial->controller->getParamNormalized(
+                    Steinberg::Vst::kCaptureEnableParameterId) >= 0.5;
+        }
         SetWindowLongPtrW(window, GWLP_USERDATA,
                           reinterpret_cast<LONG_PTR>(initial));
         return DefWindowProcW(window, message, wParam, lParam);
@@ -82,11 +88,23 @@ LRESULT CALLBACK editorWindowProc(HWND window, UINT message,
         HIWORD(wParam) == BN_CLICKED) {
         if (state != nullptr && state->controller != nullptr) {
             const auto id = Steinberg::Vst::kCaptureEnableParameterId;
-            const double next = state->controller->getParamNormalized(id) >= 0.5
-                ? 0.0 : 1.0;
+            const double next = state->captureEnabled ? 0.0 : 1.0;
+
+            // A VST3 controller value change alone is local to the editor.
+            // The host must be notified through the edit gesture so it can
+            // forward the parameter change to the audio processor.
+            state->controller->beginEdit(id);
             state->controller->setParamNormalized(id, next);
-            SetWindowTextW(GetDlgItem(window, kCaptureButtonId),
-                next >= 0.5 ? L"CAPTURE ARMED" : L"START CAPTURE");
+            const auto editAccepted = state->controller->performEdit(id, next);
+            state->controller->endEdit(id);
+
+            if (editAccepted == Steinberg::kResultTrue ||
+                editAccepted == Steinberg::kResultOk) {
+                state->captureEnabled = next >= 0.5;
+                SetWindowTextW(GetDlgItem(window, kCaptureButtonId),
+                    state->captureEnabled
+                        ? L"STOP & ANALYZE" : L"START CAPTURE");
+            }
         }
         return 0;
     }
@@ -252,5 +270,5 @@ void PGClipGainEditorView::removedFromParent() {
     editorWindow_ = nullptr;
 }
 
-} // namespace Vst
 } // namespace Steinberg
+} // namespace Vst
