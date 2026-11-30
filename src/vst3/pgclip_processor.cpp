@@ -148,6 +148,8 @@ tresult PLUGIN_API PGClipGainProcessor::initialize(FUnknown* context) {
     // positions. VST3 3.7+ hosts may omit ProcessContext entirely unless the
     // processor declares these requirements during initialization.
     processContextRequirements.needTransportState();
+    lastFeedbackValues_.fill(-1.0);
+    lastPublishedSnapshot_ = nullptr;
 
     if (addAudioInput(STR16("Audio In"), SpeakerArr::kStereo) == nullptr ||
         addAudioOutput(STR16("Audio Out"), SpeakerArr::kStereo) == nullptr) {
@@ -278,6 +280,80 @@ tresult PLUGIN_API PGClipGainProcessor::process(ProcessData& data) {
                 (flags & ProcessContext::kCycleActive) != 0,
                 format, input.silenceFlags);
         }
+    }
+
+    // Publish compact read-only feedback to the controller. Waveform values are
+    // derived from the actual captured analysis snapshot, never the live meter.
+    const auto publishFeedback = [&](uint32 parameterId,
+                                     std::size_t cacheIndex,
+                                     double value) noexcept {
+        value = std::clamp(value, 0.0, 1.0);
+        if (std::abs(lastFeedbackValues_[cacheIndex] - value) < 0.001 ||
+            data.outputParameterChanges == nullptr) {
+            return;
+        }
+        int32 queueIndex = 0;
+        auto* queue = data.outputParameterChanges->addParameterData(
+            parameterId, queueIndex);
+        if (queue == nullptr) return;
+        int32 pointIndex = 0;
+        if (queue->addPoint(std::max(0, data.numSamples - 1),
+                            value, pointIndex) == kResultOk) {
+            lastFeedbackValues_[cacheIndex] = value;
+        }
+    };
+
+    const auto captureState = captureRuntime_.state();
+    double stateValue = 0.0;
+    switch (captureState) {
+        case pgclip::CaptureSessionState::ArmRequested: stateValue = 0.15; break;
+        case pgclip::CaptureSessionState::StopAfterArmRequested: stateValue = 0.20; break;
+        case pgclip::CaptureSessionState::Armed: stateValue = 0.30; break;
+        case pgclip::CaptureSessionState::StopRequested: stateValue = 0.50; break;
+        case pgclip::CaptureSessionState::CancelRequested: stateValue = 0.60; break;
+        case pgclip::CaptureSessionState::RejectRequested: stateValue = 0.65; break;
+        case pgclip::CaptureSessionState::Draining: stateValue = 0.75; break;
+        case pgclip::CaptureSessionState::CancelDraining: stateValue = 0.80; break;
+        case pgclip::CaptureSessionState::Captured: stateValue = 0.90; break;
+        case pgclip::CaptureSessionState::Rejected: stateValue = 1.00; break;
+        case pgclip::CaptureSessionState::Cancelled: stateValue = 0.05; break;
+        case pgclip::CaptureSessionState::Disarmed: default: stateValue = 0.0; break;
+    }
+    publishFeedback(kCaptureStateParameterId, 0U, stateValue);
+
+    const auto snapshot = captureRuntime_.latestAnalysisSnapshot();
+    const double durationSeconds = snapshot
+        ? static_cast<double>(snapshot->totalFrames()) /
+              static_cast<double>(snapshot->format().sampleRate)
+        : 0.0;
+    publishFeedback(kCaptureDurationParameterId, 1U,
+                    durationSeconds / 240.0);
+
+    const auto pipeline = captureRuntime_.latestAnalysisResult();
+    const double judgeValue = !pipeline ? 0.5 :
+        (pipeline->status == pgclip::AnalysisPipelineStatus::Ready
+            ? (pipeline->judges.approved ? 1.0 : 0.0) : 0.5);
+    publishFeedback(kJudgeApprovalParameterId, 2U, judgeValue);
+
+    if (snapshot && snapshot.get() != lastPublishedSnapshot_) {
+        const auto& windows = snapshot->windows();
+        for (std::uint32_t bin = 0; bin < kCaptureWaveformBinCount; ++bin) {
+            const std::size_t begin = static_cast<std::size_t>(bin) *
+                                      windows.size() / kCaptureWaveformBinCount;
+            const std::size_t end = static_cast<std::size_t>(bin + 1U) *
+                                    windows.size() / kCaptureWaveformBinCount;
+            double peak = 0.0;
+            for (std::size_t index = begin; index < std::max(begin + 1U, end) &&
+                 index < windows.size(); ++index) {
+                for (const auto& channel : windows[index].channels) {
+                    peak = std::max(peak, channel.peak);
+                }
+            }
+            const double normalized = std::sqrt(std::clamp(peak, 0.0, 1.0));
+            publishFeedback(kCaptureWaveformFirstParameterId + bin,
+                            static_cast<std::size_t>(bin) + 3U, normalized);
+        }
+        lastPublishedSnapshot_ = snapshot.get();
     }
     return kResultOk;
 }
