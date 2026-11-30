@@ -354,6 +354,12 @@ tresult PLUGIN_API PGClipGainProcessor::process(ProcessData& data) {
                             static_cast<std::size_t>(bin) + 3U, normalized);
         }
         lastPublishedSnapshot_ = snapshot.get();
+    } else if (!snapshot && lastPublishedSnapshot_ != nullptr) {
+        for (std::uint32_t bin = 0; bin < kCaptureWaveformBinCount; ++bin) {
+            publishFeedback(kCaptureWaveformFirstParameterId + bin,
+                            static_cast<std::size_t>(bin) + 3U, 0.0);
+        }
+        lastPublishedSnapshot_ = nullptr;
     }
     return kResultOk;
 }
