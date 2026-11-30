@@ -143,6 +143,12 @@ tresult PLUGIN_API PGClipGainProcessor::initialize(FUnknown* context) {
     if (result != kResultOk) return result;
 
     setControllerClass(PGClipGainControllerUID);
+
+    // The capture engine depends on kPlaying/kCycleActive and project sample
+    // positions. VST3 3.7+ hosts may omit ProcessContext entirely unless the
+    // processor declares these requirements during initialization.
+    processContextRequirements.needTransportState();
+
     if (addAudioInput(STR16("Audio In"), SpeakerArr::kStereo) == nullptr ||
         addAudioOutput(STR16("Audio Out"), SpeakerArr::kStereo) == nullptr) {
         return kResultFalse;
