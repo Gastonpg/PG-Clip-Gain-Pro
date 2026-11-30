@@ -85,6 +85,8 @@ int main() {
           "cancelled session cannot be published as captured");
 
     check(session.requestArm(), "cancelled and cleaned session can be armed again");
+    check(session.requestStop(),
+          "stop can be latched while a fresh session is preparing");
     check(session.requestCancel(),
           "pending stop can still be cancelled during plug-in shutdown");
     check(session.acknowledgeProducerQuiesced(),
