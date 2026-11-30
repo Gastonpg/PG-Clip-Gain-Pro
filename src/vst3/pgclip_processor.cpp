@@ -186,6 +186,7 @@ tresult PLUGIN_API PGClipGainProcessor::setBusArrangements(
     if (inputBus == nullptr || outputBus == nullptr) return kResultFalse;
     inputBus->setArrangement(inputs[0]);
     outputBus->setArrangement(outputs[0]);
+    channelCount_ = static_cast<std::uint32_t>(inputChannels);
     return kResultOk;
 }
 
@@ -195,6 +196,12 @@ tresult PLUGIN_API PGClipGainProcessor::canProcessSampleSize(int32 size) {
 
 tresult PLUGIN_API PGClipGainProcessor::process(ProcessData& data) {
     if (data.numSamples < 0) return kResultFalse;
+
+    // VST3 hosts may flush parameter changes with a zero-sample process call.
+    // Consume capture start/stop before the audio-buffer early return so those
+    // gestures are not silently lost.
+    handleCaptureParameter(data, captureRuntime_, sampleRate_, channelCount_);
+
     if (data.numSamples == 0 || data.numInputs == 0 || data.numOutputs == 0)
         return kResultOk;
     if (data.inputs == nullptr || data.outputs == nullptr) return kResultFalse;
@@ -203,9 +210,6 @@ tresult PLUGIN_API PGClipGainProcessor::process(ProcessData& data) {
     auto& output = data.outputs[0];
     if (input.numChannels <= 0 || input.numChannels != output.numChannels)
         return kResultFalse;
-
-    handleCaptureParameter(data, captureRuntime_, sampleRate_,
-                           static_cast<std::uint32_t>(input.numChannels));
 
     double inputPeak = 0.0;
     if (data.symbolicSampleSize == kSample32)
