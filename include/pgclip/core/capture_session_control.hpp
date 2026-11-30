@@ -11,6 +11,7 @@ namespace pgclip {
 enum class CaptureSessionState : std::uint8_t {
     Disarmed,
     ArmRequested,
+    StopAfterArmRequested,
     Armed,
     StopRequested,
     CancelRequested,
