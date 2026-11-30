@@ -14,8 +14,10 @@ namespace {
 constexpr std::uint32_t kQueueSlots = 128U;
 constexpr std::uint32_t kMaxFramesPerSlot = 2048U;
 constexpr std::uint32_t kMaxChannels = 2U;
-constexpr std::uint64_t kCaptureMemoryBudgetBytes = 16U * 1024U * 1024U;
-constexpr std::uint64_t kMaximumCaptureSeconds = 60U;
+// Keep full-song vocal tests practical while retaining a hard memory ceiling.
+// At 44.1 kHz stereo, a 3:18 capture needs about 70 MiB of float audio.
+constexpr std::uint64_t kCaptureMemoryBudgetBytes = 128U * 1024U * 1024U;
+constexpr std::uint64_t kMaximumCaptureSeconds = 240U;
 
 // Conservative first-pass settings. The current analyzer is an RMS/energy
 // proxy; phonetic protection and perceptual calibration remain later stages.
