@@ -336,6 +336,28 @@ int main() {
                   protectedPause.globalCoherence.veto,
               "veto interpolated gain that crosses a protected pause");
 
+        PeakEvent pausePeak;
+        pausePeak.range = {90U, 110U};
+        pausePeak.peakDb = -3.0;
+        pausePeak.localMedianPeakDb = -9.0;
+        pausePeak.excessDb = 6.0;
+        pausePeak.crestFactor = 3.0;
+        pausePeak.suggestedAttenuationDb = -2.0;
+        pausePeak.confidence = 0.9;
+        pausePeak.action = PeakEventAction::Attenuate;
+        ClipPeakResult peakInsidePause;
+        peakInsidePause.status = ClipPeakStatus::Ready;
+        peakInsidePause.events.push_back(pausePeak);
+        GainCurve unityCurve;
+        unityCurve.points = {{0U, 0.0}, {200U, 0.0}};
+        const auto protectedPeakDecision = runFiveJudges(
+            {phrase}, reference, {recommendation}, peakInsidePause,
+            unityCurve, 200U);
+        check(protectedPeakDecision.evaluated &&
+                  !protectedPeakDecision.approved &&
+                  protectedPeakDecision.transientProtection.veto,
+              "veto Clip Peak attenuation events overlapping a protected phrase pause");
+
         PhraseGainRecommendation mismatchedProtection = recommendation;
         mismatchedProtection.protectedRanges = {{90U, 110U}};
         const auto mismatchedProtectionDecision = runFiveJudges(
