@@ -227,12 +227,24 @@ FiveJudgeResult runFiveJudges(
             continue;
         }
         const double needed = reference.referenceRmsDb - phrase->rmsLevelDb;
+        const double correctionMagnitude = std::abs(recommendation.correctionDb);
+        const double neededMagnitude = std::abs(needed);
         if ((needed > 0.10 && recommendation.correctionDb < -0.05) ||
             (needed < -0.10 && recommendation.correctionDb > 0.05)) {
             result.adaptiveLeveling.veto = true;
         }
-        if (recommendation.action == GainRecommendationAction::Keep &&
-            std::abs(recommendation.correctionDb) > 0.05) {
+        // A recommendation may move a phrase toward the adaptive reference,
+        // but it must never overshoot that reference. The recommendation
+        // strength is bounded to [0, 1] by its producer; this independent
+        // guard prevents malformed or substituted recommendations from
+        // turning a conservative leveling pass into over-correction.
+        if (correctionMagnitude > neededMagnitude + 0.05) {
+            result.adaptiveLeveling.veto = true;
+        }
+        if ((recommendation.action == GainRecommendationAction::Keep &&
+             correctionMagnitude > 0.05) ||
+            (recommendation.action == GainRecommendationAction::Adjust &&
+             correctionMagnitude <= 0.05)) {
             result.adaptiveLeveling.veto = true;
         }
     }
