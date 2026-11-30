@@ -85,6 +85,16 @@ int main() {
           "cancelled session cannot be published as captured");
 
     check(session.requestArm(), "cancelled and cleaned session can be armed again");
+    check(session.requestCancel(),
+          "pending stop can still be cancelled during plug-in shutdown");
+    check(session.acknowledgeProducerQuiesced(),
+          "pending-stop cancellation waits for quiescence");
+    check(session.completeDrain(false),
+          "pending-stop cancellation completes cleanup");
+    check(session.state() == CaptureSessionState::Cancelled,
+          "shutdown cancellation reaches terminal state");
+
+    check(session.requestArm(), "cancelled session can start a fresh preparation");
     session.reject();
     check(session.state() == CaptureSessionState::RejectRequested,
           "runtime fault requests rejection without publishing terminal state");
