@@ -28,6 +28,7 @@ public:
 private:
     pgclip::Vst3CaptureRuntime captureRuntime_;
     std::uint32_t sampleRate_{0};
+    std::uint32_t channelCount_{2};
 };
 
 } // namespace Vst
