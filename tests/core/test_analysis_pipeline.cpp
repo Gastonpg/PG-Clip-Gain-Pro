@@ -277,6 +277,35 @@ int main() {
                   reviewDecision.transientProtection.veto,
               "veto contradictory Clip Peak review events carrying attenuation");
 
+        PeakEvent excessiveAttenuation = contradictoryReview;
+        excessiveAttenuation.action = PeakEventAction::Attenuate;
+        excessiveAttenuation.suggestedAttenuationDb = -8.0;
+        ClipPeakResult excessivePeakResult;
+        excessivePeakResult.status = ClipPeakStatus::Ready;
+        excessivePeakResult.events.push_back(excessiveAttenuation);
+        const auto excessivePeakDecision = runFiveJudges(
+            {phrase}, reference, {recommendation}, excessivePeakResult,
+            coherent, 200U);
+        check(excessivePeakDecision.evaluated &&
+                  !excessivePeakDecision.approved &&
+                  excessivePeakDecision.transientProtection.veto,
+              "veto Clip Peak attenuation stronger than the measured local peak excess");
+
+        PeakEvent inconsistentPeak = contradictoryReview;
+        inconsistentPeak.action = PeakEventAction::Review;
+        inconsistentPeak.suggestedAttenuationDb = 0.0;
+        inconsistentPeak.excessDb = 2.0;
+        ClipPeakResult inconsistentPeakResult;
+        inconsistentPeakResult.status = ClipPeakStatus::Ready;
+        inconsistentPeakResult.events.push_back(inconsistentPeak);
+        const auto inconsistentPeakDecision = runFiveJudges(
+            {phrase}, reference, {recommendation}, inconsistentPeakResult,
+            coherent, 200U);
+        check(inconsistentPeakDecision.evaluated &&
+                  !inconsistentPeakDecision.approved &&
+                  inconsistentPeakDecision.transientProtection.veto,
+              "veto Clip Peak events whose excess metric contradicts their peak measurements");
+
         recommendation.correctionDb = -2.0;
         const auto wrongDirection = runFiveJudges(
             {phrase}, reference, {recommendation}, noPeaks,
